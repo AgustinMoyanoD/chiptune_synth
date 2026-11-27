@@ -1,0 +1,15 @@
+# Chiptune Synth Preset
+waveform=triangle
+anti_aliasing=1
+duty_cycle=0.50
+master_volume=0.65
+filter_enabled=1
+filter_cutoff=1800.0
+filter_resonance=0.30
+attack=0.005
+decay=0.18
+sustain=0.55
+release=0.08
+chorus_enabled=0
+delay_enabled=0
+reverb_enabled=0

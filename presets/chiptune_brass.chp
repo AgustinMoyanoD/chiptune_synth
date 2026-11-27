@@ -1,0 +1,21 @@
+# Chiptune Synth Preset
+waveform=saw
+anti_aliasing=1
+duty_cycle=0.50
+master_volume=0.50
+filter_enabled=1
+filter_cutoff=2600.0
+filter_resonance=0.38
+attack=0.05
+decay=0.22
+sustain=0.68
+release=0.18
+chorus_enabled=1
+chorus_rate=1.8
+chorus_depth=0.35
+chorus_mix=0.25
+delay_enabled=0
+reverb_enabled=1
+reverb_room=0.55
+reverb_damping=0.45
+reverb_mix=0.20

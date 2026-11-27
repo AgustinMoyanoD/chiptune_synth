@@ -1,0 +1,16 @@
+# Build artifacts & local CMake cache
+build/
+
+# Installer scripts & packaging helpers
+installer/
+
+# Generated test audio
+output/*.wav
+
+# IDE / OS temporary files
+.vs/
+.vscode/
+*.user
+*.suo
+Thumbs.db
+.DS_Store
