@@ -1,145 +1,98 @@
-# Chiptune Synth – Etapa 1: Oscillator Engine
+# Chiptune Synth
 
-Motor de osciladores chiptune escrito en C11 estándar con interfaz de consola para generar y exportar señales de audio en formato WAV PCM de 16 bits mono.
-
-> **Estado del proyecto:** Etapa 1 (Oscillator Engine). Esta versión se enfoca exclusivamente en la síntesis básica de formas de onda y su prueba desde terminal, dejando la arquitectura preparada para incorporar futuras etapas (CLAP, MIDI, envolventes, polifonía y efectos).
+An open-source, lightweight 8-bit style polyphonic chiptune synthesizer written in pure **C11** for the **CLAP** (CLever Audio Plug-in) format, alongside a standalone CLI WAV generator for offline oscillator and synth testing.
 
 ---
 
-## Arquitectura de archivos
+## Features
+
+- **Oscillator Engine:** Square, Pulse (variable duty cycle), Triangle, Saw, and deterministic Xorshift32 Noise, with toggleable **PolyBLEP anti-aliasing** (`AA:ON/OFF`).
+- **16-Voice Polyphony & MIDI:** Velocity sensitivity, **Pitch Bend** (±2 semitones), **Sustain Pedal (CC 64)**, All Sound/Notes Off (CC 120 / CC 123), and sample-accurate CLAP/MIDI event handling.
+- **Interactive ADSR Envelope:** Graphical curve editor with draggable nodes and optional **BPM Tempo Sync** (`1/32` to `1/1`) driven by the DAW's transport.
+- **Filter & Effects Chain:** Resonant 2-pole State Variable Low-Pass Filter (`Cutoff` & `Resonance`), modulated **Chorus**, feedback **Delay**, and Schroeder **Reverb** — all effects support **BPM Tempo Sync**.
+- **Embedded Win32 GUI (`860 × 580`):** Flicker-free 32bpp DIB backbuffer with a lock-free real-time oscilloscope (`OscScopeBuffer`) and zero external GUI library dependencies.
+- **Data-Driven Presets (`.chp`) & State:** Human-readable `key=value` preset files, dedicated preset bar (previous/next, dropdown, folder refresh, and `+` save with duplicate protection), 5 factory presets, and full `CLAP_EXT_STATE` DAW project recall.
+
+---
+
+## Project Architecture
 
 ```text
 chiptune-synth/
 │
 ├── src/
-│   ├── main.c          # Interfaz interactiva de consola y exportador WAV PCM 16-bit mono
-│   ├── oscillator.c    # Implementación matemática de los osciladores y acumulador de fase
-│   ├── envelope.c      # Generador de envolvente ADSR (Attack, Decay, Sustain, Release)
-│   ├── voice.c         # Gestión individual de voz (oscilador + envolvente + nota MIDI)
-│   ├── synth.c         # Motor polifónico: administración de voces, mezcla y volumen general
-│   ├── effects.c       # Cadena de efectos post-mezcla (Chorus, Delay, Reverb)
-│   ├── midi.c          # Recepción y decodificación de eventos MIDI / CLAP Note
-│   └── clap_plugin.c   # Plugin CLAP (entry, factory, audio/note ports, params, process)
+│   ├── clap_plugin.c       # CLAP entry, factory, audio/note ports, params, state, process
+│   ├── gui_win32.c         # CLAP_EXT_GUI Win32 embedded window & 60 FPS DIB backbuffer
+│   ├── preset_view.c       # Dedicated preset bar, dropdown & inline preset creator
+│   ├── oscillator_view.c   # Live lock-free oscilloscope & waveform/duty/master controls
+│   ├── envelope_view.c     # Interactive ADSR curve & BPM Tempo Sync controls
+│   ├── effect_view.c       # Filter, Chorus, Delay & Reverb cards (toggles & sliders)
+│   ├── preset.c            # .chp text parser/serializer & PresetBank folder scanner
+│   ├── synth.c             # 16-voice polyphonic manager, SVF filter, mixer & master volume
+│   ├── effects.c           # Chorus, Delay & Schroeder Reverb with BPM Tempo Sync
+│   ├── voice.c             # Single voice (Oscillator + Envelope + MIDI pitch/sustain)
+│   ├── envelope.c          # ADSR envelope generator with optional BPM Tempo Sync
+│   ├── oscillator.c        # Phase-accumulating waveforms + PolyBLEP anti-aliasing
+│   ├── midi.c              # CLAP Note & raw MIDI 1.0 decoder
+│   └── main.c              # Standalone CLI tool for exporting 16-bit mono PCM WAV files
 │
-├── include/
-│   ├── oscillator.h    # Tipos, estructura Oscillator y API pública del motor de oscilación
-│   ├── envelope.h      # Tipos, estructura Envelope y API ADSR
-│   ├── voice.h         # Estructura Voice y conversión MIDI a frecuencia
-│   ├── synth.h         # Estructura Synth y API del sintetizador polifónico
-│   ├── effects.h       # Estructura EffectsChain y API de efectos
-│   └── midi.h          # API de procesamiento de eventos MIDI y CLAP
-│
-├── external/
-│   └── clap/           # Cabeceras oficiales de CLAP (free-audio/clap)
-│
-├── output/             # Carpeta donde se guardan los archivos WAV generados
-│
-├── CMakeLists.txt      # Configuración de compilación con CMake (C11)
-└── README.md           # Documentación del proyecto
+├── include/                # Public headers for all DSP, GUI, preset & MIDI modules
+├── presets/                # Factory .chp presets
+├── external/clap/          # Official CLAP C headers (MIT)
+├── CMakeLists.txt          # CMake C11 build configuration
+└── README.md
 ```
 
 ---
 
-## Osciladores implementados
+## Building from Source
 
-Todos los osciladores periódicos utilizan un acumulador de fase normalizado en el intervalo $[0, 1)$ que avanza según:
+### Requirements
 
-$$\text{phase\_increment} = \frac{\text{frequency}}{\text{sample\_rate}}$$
+- **CMake** (>= 3.10)
+- **C11 compiler** (GCC / MinGW-w64, Clang, or MSVC)
 
-La fase se conserva entre llamadas sucesivas a `oscillator_next_sample` y `oscillator_process_block` para garantizar continuidad sin discontinuidades entre bloques.
+### Build with CMake
 
-- **Square Wave (`OSC_WAVE_SQUARE`):** Onda cuadrada simétrica (ciclo de trabajo fijo del 50%). Alterna entre $+1.0$ y $-1.0$.
-- **Pulse Wave (`OSC_WAVE_PULSE`):** Onda rectangular con ancho de pulso (*duty cycle*) configurable entre `0.01` y `0.99` (valor predeterminado `0.50`).
-- **Triangle Wave (`OSC_WAVE_TRIANGLE`):** Onda triangular lineal entre $-1.0$ y $+1.0$.
-- **Saw Wave (`OSC_WAVE_SAW`):** Onda diente de sierra ascendente de $-1.0$ a $+1.0$.
-- **Noise (`OSC_WAVE_NOISE`):** Ruido blanco pseudoaleatorio generado mediante un PRNG determinista (*Xorshift32*) con estado interno encapsulado en cada instancia de `Oscillator`, reproducible para una misma semilla.
-
----
-
-## Cómo compilar
-
-### Con CMake (recomendado)
-
-Desde la raíz del repositorio:
+From the repository root:
 
 ```bash
 cmake -S . -B build
 cmake --build build
 ```
 
-El ejecutable se generará dentro de la carpeta `build/` (en Windows puede quedar en `build/chiptune_synth.exe` o `build/Debug/chiptune_synth.exe` según el generador).
-
-### Compilación manual alternativa con GCC
-
-CLI:
-```bash
-gcc -std=c11 -Wall -Wextra -Wpedantic -Iinclude src/main.c src/oscillator.c src/envelope.c src/voice.c src/synth.c src/effects.c -o build/chiptune_synth.exe -lm
-```
-
-Plugin CLAP:
-```bash
-gcc -std=c11 -Wall -Wextra -Wpedantic -shared -static-libgcc -Iinclude -Iexternal/clap/include src/clap_plugin.c src/midi.c src/synth.c src/voice.c src/envelope.c src/oscillator.c src/effects.c -o build/chiptune_synth.clap -lm
-```
+This produces:
+- `build/chiptune_synth.clap` — The CLAP instrument plugin (Windows 64-bit).
+- `build/chiptune_synth.exe` — The standalone CLI WAV test tool.
 
 ---
 
-## Cómo ejecutar
+## Installing the CLAP Plugin (Windows)
 
-Ejecutar el binario desde la **raíz del proyecto** para que la ruta relativa `output/` apunte correctamente a la carpeta de salida:
+Copy `build/chiptune_synth.clap` into the standard Windows CLAP folder:
 
-En Windows (PowerShell / CMD):
+```text
+C:\Program Files\Common Files\CLAP\
+```
+
+Presets (`.chp`) are read from and saved to:
+
+```text
+%APPDATA%\Chiptune Synth\presets\
+```
+
+*(Factory presets are also embedded as a fallback if the folder is empty.)*
+
+Then re-scan plugins in your DAW (e.g., **REAPER → Preferences → Plug-ins → CLAP → Re-scan/Info**) and load **Chiptune Synth** on a MIDI track.
+
+---
+
+## Standalone CLI Tool
+
+Run from the repository root (exports 16-bit mono PCM `.wav` files to `output/`):
 
 ```powershell
 .\build\chiptune_synth.exe
 ```
 
-En Linux / macOS:
-
-```bash
-./build/chiptune_synth
-```
-
----
-
-## Uso del menú y configuración
-
-Al iniciar el programa se mostrará el menú principal:
-
-```text
-================================
-       CHIPTUNE SYNTH v0.1
-================================
-
-Seleccione una forma de onda:
-
-[1] Square Wave
-[2] Pulse Wave
-[3] Triangle Wave
-[4] Saw Wave
-[5] Noise
-
-[0] Salir
-
-Opcion:
-```
-
-1. Ingrese un número del `1` al `5` para elegir la forma de onda (o `0` para salir).
-2. Configure los parámetros solicitados (puede presionar **Enter** en cualquier campo para aceptar el valor predeterminado mostrado entre corchetes):
-   - **Frecuencia de muestreo (Hz):** entre `8000` y `192000` (predeterminado: `44100`).
-   - **Frecuencia (Hz):** mayor que `0` y hasta `sample_rate / 2` (predeterminado: `440`).
-   - **Amplitud:** normalizada entre `0.0` y `1.0` (predeterminado: `0.8`).
-   - **Duración (segundos):** entre `0.01` y `3600` (predeterminado: `3.0`).
-   - **Ancho de pulso / Duty cycle:** solicitado únicamente para *Pulse Wave*, entre `0.01` y `0.99` (predeterminado: `0.50`).
-3. El programa generará el archivo WAV y mostrará su ruta en consola antes de volver al menú principal.
-
----
-
-## Dónde se guardan los archivos WAV
-
-Todos los archivos generados se almacenan en la carpeta `output/` en formato **WAV PCM de 16 bits, mono**, con nombres descriptivos como:
-
-- `output/01_square_440Hz.wav`
-- `output/02_pulse_440Hz_dc25.wav`
-- `output/03_triangle_440Hz.wav`
-- `output/04_saw_440Hz.wav`
-- `output/05_noise.wav`
+Use options `[1]–[5]` to render individual waveforms (`Square`, `Pulse`, `Triangle`, `Saw`, `Noise`) or `[6]` for a polyphonic chord progression demo with configurable ADSR.
