@@ -96,3 +96,5 @@ Run from the repository root (exports 16-bit mono PCM `.wav` files to `output/`)
 ```
 
 Use options `[1]–[5]` to render individual waveforms (`Square`, `Pulse`, `Triangle`, `Saw`, `Noise`) or `[6]` for a polyphonic chord progression demo with configurable ADSR.
+
+![image alt](https://github.com/AgustinMoyanoD/chiptune_synth/blob/ce4734628a00333e6d1847ac332e1be46e78b40b/ejemplo.png)
